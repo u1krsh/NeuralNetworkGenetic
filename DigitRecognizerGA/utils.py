@@ -57,8 +57,13 @@ def save_model(filepath: str,
         for key, value in metadata.items():
             save_dict[f'meta_{key}'] = np.array(value)
 
-    np.savez(filepath, **save_dict)
-    print(f"[OK] Model saved to {filepath}")
+    # np.savez auto-appends '.npz', so strip it to avoid double extension
+    if filepath.endswith('.npz'):
+        filepath_base = filepath[:-4]
+    else:
+        filepath_base = filepath
+    np.savez(filepath_base, **save_dict)
+    print(f"[OK] Model saved to {filepath_base}.npz")
 
 
 def load_model(filepath: str) -> Tuple[List[np.ndarray], List[np.ndarray], List[int], Dict]:
@@ -72,8 +77,12 @@ def load_model(filepath: str) -> Tuple[List[np.ndarray], List[np.ndarray], List[
     architecture : list of int
     metadata : dict
     """
+    # Handle both with and without .npz extension
     if not os.path.exists(filepath):
-        raise FileNotFoundError(f"Model file not found: {filepath}")
+        if not filepath.endswith('.npz') and os.path.exists(filepath + '.npz'):
+            filepath = filepath + '.npz'
+        else:
+            raise FileNotFoundError(f"Model file not found: {filepath}")
 
     data = np.load(filepath, allow_pickle=True)
 

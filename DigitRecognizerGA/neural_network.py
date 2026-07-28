@@ -286,6 +286,64 @@ class NeuralNetwork:
         probs = self.forward(X)
         return np.argmax(probs, axis=1)
 
+    def forward_with_intermediates(self, X: np.ndarray) -> list:
+        """
+        Perform forward propagation and return ALL intermediate activations.
+
+        This is used for handwriting verification: hidden layer activations
+        capture *style* features (stroke patterns, slant, thickness) that
+        differ between writers even when they draw the same digit.
+
+        Parameters
+        ----------
+        X : np.ndarray, shape (batch_size, input_size)
+
+        Returns
+        -------
+        list of np.ndarray
+            Activations from each layer (including input and output).
+        """
+        if X.ndim == 1:
+            X = X.reshape(1, -1)
+
+        activations = [X]
+        activation = X
+
+        for i in range(self.num_layers):
+            z = activation @ self.weights[i] + self.biases[i]
+            if i < self.num_layers - 1:
+                activation = self.relu(z)
+            else:
+                activation = self.softmax(z)
+            activations.append(activation)
+
+        return activations
+
+    def get_feature_vector(self, X: np.ndarray) -> np.ndarray:
+        """
+        Extract a style feature vector from the hidden layers.
+
+        Concatenates all hidden layer activations (excluding input and output)
+        into a single feature vector. This captures the network's internal
+        representation of the writing style.
+
+        Parameters
+        ----------
+        X : np.ndarray, shape (784,) or (1, 784)
+
+        Returns
+        -------
+        np.ndarray, shape (sum of hidden layer sizes,)
+            e.g. for [784, 128, 64, 10] → shape (192,) from layers 128+64
+        """
+        activations = self.forward_with_intermediates(X)
+        # Skip input (index 0) and output (index -1), keep hidden layers
+        hidden_activations = activations[1:-1]
+        feature_parts = [a.flatten() for a in hidden_activations]
+        if feature_parts:
+            return np.concatenate(feature_parts)
+        return np.array([], dtype=np.float32)
+
     # ──────────────────────────────────────────
     # Evaluation
     # ──────────────────────────────────────────

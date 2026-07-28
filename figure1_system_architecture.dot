@@ -1,0 +1,123 @@
+digraph SystemArchitecture {
+    // Force the diagram to fit within 7.5 x 10 inches (IEEE double-column width)
+    graph [
+        rankdir=TB
+        fontname="Helvetica-Bold"
+        fontsize=36
+        bgcolor="white"
+        pad="0.3"
+        nodesep=0.5
+        ranksep=0.8
+        dpi=300
+        size="7.5,10!"
+        ratio=compress
+    ];
+
+    node [
+        fontname="Helvetica-Bold"
+        fontsize=32
+        style="filled,rounded,bold"
+        shape=box
+        penwidth=3.0
+        margin="0.4,0.3"
+        color="#000000"
+        fontcolor="#000000"
+        fillcolor="#E0E0E0"
+    ];
+
+    edge [
+        fontname="Helvetica-Bold"
+        fontsize=24
+        color="#000000"
+        penwidth=2.5
+        arrowsize=1.5
+        fontcolor="#000000"
+    ];
+
+    // ── DATA INPUT ───────────────────────────────
+    dataset [label="MNIST Dataset\n60K Train / 10K Test"];
+    canvas [label="Drawing Canvas\nUser Input"];
+
+    // ── PREPROCESSING ────────────────────────────
+    preprocess [label="Preprocessing\n28×28 → Normalize → 784-D"];
+
+    // ── ENCODING ─────────────────────────────────
+    encoding [label="Chromosome Encoding\n109,386 Genes"];
+
+    // ── GA LOOP ──────────────────────────────────
+    subgraph cluster_ga {
+        label="Genetic Algorithm — Evolutionary Loop"
+        style="dashed,rounded,bold"
+        color="#000000"
+        fontname="Helvetica-Bold"
+        fontsize=30
+        fontcolor="#000000"
+        bgcolor="#F0F0F0"
+        penwidth=3.0
+
+        population [
+            label="Population (N Chromosomes)"
+            fillcolor="#C0C0C0"
+            penwidth=4.0
+        ];
+
+        selection [label="Selection\nTournament / Roulette"];
+
+        crossover [label="Crossover\nUniform / Single-pt / Arithmetic"];
+
+        mutation [label="Mutation\nAdaptive Gaussian"];
+
+        elitism [label="Elitism\nPreserve Top-k"];
+
+        population -> selection;
+        selection -> crossover;
+        crossover -> mutation;
+        mutation -> elitism;
+        elitism -> population [style=dashed label="Next Gen."];
+    }
+
+    // ── NEURAL NETWORK ───────────────────────────
+    subgraph cluster_nn {
+        label="Neural Network Evaluation"
+        style="dashed,rounded,bold"
+        color="#000000"
+        fontname="Helvetica-Bold"
+        fontsize=30
+        fontcolor="#000000"
+        bgcolor="#F5F5F5"
+        penwidth=3.0
+
+        forward [label="Forward Propagation\n784→128→64→10"];
+        activation [label="Activations\nReLU | Softmax"];
+        fitness [label="Fitness\nCross-Entropy | Accuracy"];
+
+        forward -> activation -> fitness;
+    }
+
+    // ── OUTPUT ───────────────────────────────────
+    trained [
+        label="Trained Network\nBest Chromosome"
+        fillcolor="#C0C0C0"
+        penwidth=4.0
+    ];
+
+    gui [label="GUI Application"];
+    persistence [label="Model Persistence\nSave/Load .npz"];
+
+    // ── EDGES ────────────────────────────────────
+    dataset -> preprocess;
+    canvas -> preprocess;
+    preprocess -> encoding;
+    encoding -> population;
+
+    population -> forward [label="Decode"];
+    fitness -> population [style=dashed constraint=false label="Fitness"];
+
+    population -> trained [label="Converged" penwidth=3.0];
+    trained -> gui;
+    trained -> persistence;
+
+    // ── LAYOUT ───────────────────────────────────
+    { rank=same; dataset; canvas; }
+    { rank=same; gui; persistence; }
+}

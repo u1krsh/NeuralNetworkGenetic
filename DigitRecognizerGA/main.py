@@ -36,16 +36,20 @@ def run_test():
     print(" Quick Test - 5 Generation GA Training")
     print("=" * 60)
 
-    from dataset import load_mnist
     from genetic_algorithm import GeneticAlgorithm
     from neural_network import NeuralNetwork
 
-    # Load MNIST
-    X_train, y_train, y_train_onehot, X_test, y_test, y_test_onehot = load_mnist()
+    print("[i] Loading EMNIST Balanced dataset...")
+    try:
+        from dataset import load_emnist
+        X_train, y_train, y_train_onehot, X_test, y_test, y_test_onehot = load_emnist()
+    except Exception as e:
+        print(f"[!] Error loading dataset: {e}")
+        return
 
     # Create GA
     ga = GeneticAlgorithm(
-        architecture=[784, 128, 64, 10],
+        architecture=[784, 128, 64, 47],
         population_size=20,
         mutation_rate=0.02,
         crossover_rate=0.8,
@@ -61,7 +65,7 @@ def run_test():
 
     # Evaluate on test set
     weights, biases = best.decode()
-    nn = NeuralNetwork([784, 128, 64, 10], weights, biases)
+    nn = NeuralNetwork([784, 128, 64, 47], weights, biases)
     test_acc, test_loss = nn.evaluate(X_test, y_test_onehot)
 
     print(f"\nTest Accuracy: {test_acc * 100:.2f}%")

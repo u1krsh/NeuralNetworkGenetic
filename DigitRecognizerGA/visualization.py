@@ -240,29 +240,42 @@ class ProbabilityHistogram:
         """
         self.ax.clear()
 
-        digits = list(range(10))
+        # Display Top 10 predictions to avoid clutter
+        top_indices = np.argsort(probabilities)[::-1][:10]
+        top_probs = probabilities[top_indices] * 100
+
+        try:
+            from dataset import get_class_mapping
+            class_map = get_class_mapping()
+        except ImportError:
+            class_map = {i: str(i) for i in range(len(probabilities))}
+
+        labels = [class_map.get(idx, str(idx)) for idx in top_indices]
+        
         colors = []
-        for i in digits:
-            if i == predicted_class:
+        for idx in top_indices:
+            if idx == predicted_class:
                 colors.append(COLORS['accent1'])  # Highlight predicted class
             else:
                 colors.append(COLORS['accent2'])
 
-        bars = self.ax.bar(digits, probabilities * 100, color=colors,
+        x_pos = np.arange(len(top_indices))
+        bars = self.ax.bar(x_pos, top_probs, color=colors,
                           edgecolor='none', width=0.7)
 
-        self.ax.set_title('Class Probabilities', fontweight='bold', fontsize=10)
-        self.ax.set_xlabel('Digit')
+        self.ax.set_title('Top 10 Class Probabilities', fontweight='bold', fontsize=10)
+        self.ax.set_xlabel('Character Class')
         self.ax.set_ylabel('Probability (%)')
-        self.ax.set_xticks(digits)
-        self.ax.set_ylim(0, max(105, max(probabilities * 100) + 10))
+        self.ax.set_xticks(x_pos)
+        self.ax.set_xticklabels(labels)
+        self.ax.set_ylim(0, max(105, float(np.max(top_probs)) + 10) if np.max(top_probs) > 0 else 105)
         self.ax.grid(True, axis='y', alpha=0.3)
 
         # Add value labels on bars
-        for bar, prob in zip(bars, probabilities):
-            if prob > 0.01:
+        for bar, prob in zip(bars, top_probs):
+            if prob > 0.1:
                 self.ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 1,
-                           f'{prob*100:.1f}%', ha='center', va='bottom',
+                           f'{prob:.1f}%', ha='center', va='bottom',
                            fontsize=7, color=COLORS['text'])
 
         self.fig.tight_layout(pad=1.5)
@@ -275,7 +288,7 @@ class ProbabilityHistogram:
 
 def create_confusion_matrix(y_true: np.ndarray,
                             y_pred: np.ndarray,
-                            num_classes: int = 10) -> np.ndarray:
+                            num_classes: int = 47) -> np.ndarray:
     """
     Compute a confusion matrix.
 

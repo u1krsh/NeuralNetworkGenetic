@@ -225,3 +225,126 @@ def preprocess_from_pixels(pixel_data: np.ndarray) -> np.ndarray:
 
     pil_img = Image.fromarray(gray.astype(np.uint8))
     return preprocess_canvas_image(pil_img)
+
+
+def preprocess_external_image(filepath: str) -> np.ndarray:
+    """
+    Preprocess a scanned or uploaded handwriting image file.
+
+    Handles any image size, color depth, and background color.
+    Applies noise reduction for scanned images.
+
+    Parameters
+    ----------
+    filepath : str
+        Path to the image file (PNG, JPG, BMP, etc.)
+
+    Returns
+    -------
+    np.ndarray, shape (784,)
+        Preprocessed image ready for the neural network.
+    """
+    # Load the image
+    img = Image.open(filepath)
+
+    # Convert to grayscale
+    gray = img.convert('L')
+    img_array = np.array(gray, dtype=np.float32)
+
+    # Determine if the background is light or dark
+    # by checking the average intensity of border pixels
+    h, w = img_array.shape
+    border_pixels = np.concatenate([
+        img_array[0, :],       # top row
+        img_array[-1, :],      # bottom row
+        img_array[:, 0],       # left column
+        img_array[:, -1],      # right column
+    ])
+    avg_border = np.mean(border_pixels)
+
+    if avg_border > 127:
+        # Light background (like paper) — invert to match MNIST
+        img_array = 255.0 - img_array
+    # else: dark background — already MNIST-like
+
+    # Apply Gaussian smoothing to reduce scan noise
+    img_array = _gaussian_smooth(img_array, sigma=1.0)
+
+    # Threshold to clean up noise
+    noise_threshold = np.max(img_array) * 0.15
+    img_array[img_array < noise_threshold] = 0
+
+    # Find bounding box
+    bbox = _find_bounding_box(img_array, threshold=20)
+    if bbox is None:
+        return np.zeros(784, dtype=np.float32)
+
+    top, bottom, left, right = bbox
+    cropped = img_array[top:bottom + 1, left:right + 1]
+
+    # Resize preserving aspect ratio
+    resized = _resize_preserve_aspect(cropped, target_size=20)
+
+    # Center in 28×28
+    final = _center_in_frame(resized, frame_size=28)
+
+    # Normalize
+    normalized = final / 255.0
+    return normalized.flatten().astype(np.float32)
+
+
+def _gaussian_smooth(img_array: np.ndarray, sigma: float = 1.0) -> np.ndarray:
+    """
+    Apply Gaussian smoothing to reduce noise in scanned images.
+
+    Uses a simple numpy-based convolution (no scipy dependency).
+    Kernel size is automatically computed from sigma.
+
+    Parameters
+    ----------
+    img_array : np.ndarray, shape (H, W)
+        Input image.
+    sigma : float
+        Standard deviation of the Gaussian kernel.
+
+    Returns
+    -------
+    np.ndarray, shape (H, W)
+        Smoothed image.
+    """
+    # Try scipy first for better performance
+    try:
+        from scipy.ndimage import gaussian_filter
+        return gaussian_filter(img_array, sigma=sigma)
+    except ImportError:
+        pass
+
+    # Fallback: numpy-based Gaussian convolution
+    kernel_size = max(3, int(np.ceil(sigma * 3)) * 2 + 1)
+    half = kernel_size // 2
+
+    # Create 1D Gaussian kernel
+    x = np.arange(-half, half + 1, dtype=np.float32)
+    kernel_1d = np.exp(-0.5 * (x / sigma) ** 2)
+    kernel_1d /= kernel_1d.sum()
+
+    # Pad the image
+    padded = np.pad(img_array, half, mode='reflect')
+
+    # Apply separable convolution (row then column)
+    # Row convolution
+    h, w = padded.shape
+    row_conv = np.zeros_like(padded)
+    for i in range(half, h - half):
+        for j in range(half, w - half):
+            row_conv[i, j] = np.sum(padded[i, j - half:j + half + 1] * kernel_1d)
+
+    # Column convolution
+    result = np.zeros((img_array.shape[0], img_array.shape[1]), dtype=np.float32)
+    for i in range(half, h - half):
+        for j in range(half, w - half):
+            result[i - half, j - half] = np.sum(
+                row_conv[i - half:i + half + 1, j] * kernel_1d)
+
+    return result
+
