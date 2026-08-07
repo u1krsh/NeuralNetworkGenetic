@@ -205,10 +205,14 @@ if len(out_positions) >= 6:
     ax.text(out_label_x, out_positions[-1][1], ' Class 46', fontsize=13,
             ha='left', va='center', color='#000000')
 
+import os
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+
 # ── Save ──────────────────────────────────────────────────────
 plt.tight_layout()
-fig.savefig(r'd:\PROGRAM\RESEARCHPRO\NeuralNetworkGenetic\figure2_nn_architecture.png',
+fig.savefig(os.path.join(_SCRIPT_DIR, 'figure2_nn_architecture.png'),
             dpi=300, bbox_inches='tight', facecolor='white', pad_inches=0.3)
-fig.savefig(r'd:\PROGRAM\RESEARCHPRO\NeuralNetworkGenetic\figure2_nn_architecture.pdf',
+fig.savefig(os.path.join(_SCRIPT_DIR, 'figure2_nn_architecture.pdf'),
             bbox_inches='tight', facecolor='white', pad_inches=0.3)
 print("Saved figure2_nn_architecture.png and .pdf")
+

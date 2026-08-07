@@ -237,11 +237,14 @@ for cx, clr, lbl in [(x0 + 1.0, P1_COLOR, 'P₁'),
 setup_ax(ax, '(c) Arithmetic Crossover',
          (-3.0, x0 + N_c * cell_w_c + 1.5), (y_child - 1.5, y_p1 + cell_h + 1.2))
 
+import os
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # ── Save ──────────────────────────────────────────────────────
 plt.tight_layout()
-fig.savefig(r'd:\PROGRAM\RESEARCHPRO\NeuralNetworkGenetic\figure3_crossover_operators.png',
+fig.savefig(os.path.join(_SCRIPT_DIR, 'figure3_crossover_operators.png'),
             dpi=300, bbox_inches='tight', facecolor='white', pad_inches=0.3)
-fig.savefig(r'd:\PROGRAM\RESEARCHPRO\NeuralNetworkGenetic\figure3_crossover_operators.pdf',
+fig.savefig(os.path.join(_SCRIPT_DIR, 'figure3_crossover_operators.pdf'),
             bbox_inches='tight', facecolor='white', pad_inches=0.3)
 print("Saved figure3_crossover_operators.png and .pdf")
+

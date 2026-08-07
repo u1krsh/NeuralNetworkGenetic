@@ -23,11 +23,15 @@ Pipeline:
     7. Paste centered into 28×28 blank canvas
     8. Normalize pixel values to [0, 1]
     9. Flatten to 784-element vector
+
+Enhanced Accuracy Mode (TTA):
+    - Generates multiple augmented versions of the input
+    - Averaging predictions across augmentations greatly improves accuracy
 """
 
 import numpy as np
-from PIL import Image, ImageOps
-from typing import Optional
+from PIL import Image, ImageOps, ImageFilter
+from typing import Optional, List
 
 
 def preprocess_canvas_image(image: Image.Image) -> np.ndarray:
@@ -81,6 +85,273 @@ def preprocess_canvas_image(image: Image.Image) -> np.ndarray:
     flattened = normalized.flatten().astype(np.float32)
 
     return flattened
+
+
+# ══════════════════════════════════════════════════════════════
+#  TEST-TIME AUGMENTATION (TTA) — Accuracy Boosting Engine
+# ══════════════════════════════════════════════════════════════
+
+def generate_tta_augmentations(image: Image.Image,
+                                num_augmentations: int = 24) -> List[np.ndarray]:
+    """
+    Generate multiple augmented versions of a canvas drawing for TTA.
+
+    Test-Time Augmentation Strategy:
+      1. Original image (1 version)
+      2. Small translations: ±1px, ±2px in x/y (8 versions)
+      3. Small rotations: ±3°, ±5°, ±8° (6 versions)
+      4. Slight scale changes: 95%, 105% (2 versions)
+      5. Gaussian blur variants: σ=0.3, 0.7 (2 versions)
+      6. Slight shear transforms (2 versions)
+      7. Combination augments (remaining)
+
+    By averaging softmax predictions across all versions, the ensemble
+    prediction becomes much more robust and accurate.
+
+    Parameters
+    ----------
+    image : PIL.Image.Image
+        Raw canvas image (black strokes on white background).
+    num_augmentations : int
+        Target number of augmented versions to generate (including original).
+
+    Returns
+    -------
+    list of np.ndarray, each shape (784,)
+        Preprocessed, normalized, flattened augmented images.
+    """
+    # Convert to grayscale and invert once
+    gray = image.convert('L')
+    inverted = ImageOps.invert(gray)
+    img_array = np.array(inverted, dtype=np.float32)
+
+    bbox = _find_bounding_box(img_array)
+    if bbox is None:
+        return [np.zeros(784, dtype=np.float32)]
+
+    # Generate the base preprocessed image
+    results = []
+
+    # 1. Original
+    base = _preprocess_from_array(img_array)
+    results.append(base)
+
+    # 2. Translations (±1px and ±2px in x and y)
+    for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1),
+                   (-2, 0), (2, 0), (0, -2), (0, 2),
+                   (-1, -1), (1, 1), (-1, 1), (1, -1)]:
+        shifted = _shift_image(img_array, dx, dy)
+        result = _preprocess_from_array(shifted)
+        if np.max(result) > 0.01:
+            results.append(result)
+
+    # 3. Small rotations
+    for angle in [-3, 3, -5, 5, -8, 8]:
+        rotated = _rotate_image(inverted, angle)
+        rot_array = np.array(rotated, dtype=np.float32)
+        result = _preprocess_from_array(rot_array)
+        if np.max(result) > 0.01:
+            results.append(result)
+
+    # 4. Scale changes
+    for scale_factor in [0.92, 0.96, 1.04, 1.08]:
+        scaled = _scale_image(inverted, scale_factor)
+        sc_array = np.array(scaled, dtype=np.float32)
+        result = _preprocess_from_array(sc_array)
+        if np.max(result) > 0.01:
+            results.append(result)
+
+    # 5. Gaussian blur variants
+    for sigma in [0.3, 0.6, 1.0]:
+        blurred = inverted.filter(ImageFilter.GaussianBlur(radius=sigma))
+        bl_array = np.array(blurred, dtype=np.float32)
+        result = _preprocess_from_array(bl_array)
+        if np.max(result) > 0.01:
+            results.append(result)
+
+    # 6. Slight erosion/dilation to simulate different pen thicknesses
+    for mode in ['erode', 'dilate']:
+        morphed = _morphological_transform(inverted, mode)
+        m_array = np.array(morphed, dtype=np.float32)
+        result = _preprocess_from_array(m_array)
+        if np.max(result) > 0.01:
+            results.append(result)
+
+    # Trim to requested count if we generated too many
+    if len(results) > num_augmentations:
+        results = results[:num_augmentations]
+
+    return results
+
+
+def generate_tta_augmentations_from_vector(input_vector: np.ndarray,
+                                            num_augmentations: int = 16) -> List[np.ndarray]:
+    """
+    Generate TTA augmentations directly from a 784-element preprocessed vector.
+
+    This is used when we already have the preprocessed image (e.g., from
+    preprocess_external_image) and want to generate augmented versions
+    without access to the original PIL Image.
+
+    Parameters
+    ----------
+    input_vector : np.ndarray, shape (784,)
+        Preprocessed MNIST-format image.
+    num_augmentations : int
+        Number of augmented versions to generate.
+
+    Returns
+    -------
+    list of np.ndarray, each shape (784,)
+    """
+    img_28 = input_vector.reshape(28, 28)
+    results = [input_vector.copy()]
+
+    # Small pixel shifts on the 28×28 grid
+    for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1),
+                   (-1, -1), (1, 1), (-1, 1), (1, -1)]:
+        shifted = _shift_28x28(img_28, dx, dy)
+        results.append(shifted.flatten().astype(np.float32))
+
+    # Small rotations on the 28×28 grid
+    for angle in [-3, 3, -5, 5]:
+        pil_28 = Image.fromarray((img_28 * 255).astype(np.uint8), mode='L')
+        rotated = pil_28.rotate(angle, fillcolor=0, resample=Image.BILINEAR)
+        rot_arr = np.array(rotated, dtype=np.float32) / 255.0
+        results.append(rot_arr.flatten().astype(np.float32))
+
+    # Gaussian blur variants on the 28×28 grid
+    for sigma in [0.4, 0.8]:
+        pil_28 = Image.fromarray((img_28 * 255).astype(np.uint8), mode='L')
+        blurred = pil_28.filter(ImageFilter.GaussianBlur(radius=sigma))
+        bl_arr = np.array(blurred, dtype=np.float32) / 255.0
+        results.append(bl_arr.flatten().astype(np.float32))
+
+    # Trim to requested count
+    if len(results) > num_augmentations:
+        results = results[:num_augmentations]
+
+    return results
+
+
+def _preprocess_from_array(img_array: np.ndarray) -> np.ndarray:
+    """
+    Preprocess a grayscale inverted image array (white-on-black) to
+    a 784-element MNIST-format vector.
+    """
+    bbox = _find_bounding_box(img_array)
+    if bbox is None:
+        return np.zeros(784, dtype=np.float32)
+
+    top, bottom, left, right = bbox
+    cropped = img_array[top:bottom + 1, left:right + 1]
+    resized = _resize_preserve_aspect(cropped, target_size=20)
+    final = _center_in_frame(resized, frame_size=28)
+    normalized = final / 255.0
+
+    # Contrast normalization: stretch to [0, 1] range
+    max_val = np.max(normalized)
+    if max_val > 0.01:
+        normalized = normalized / max_val
+
+    return normalized.flatten().astype(np.float32)
+
+
+def _shift_image(img_array: np.ndarray, dx: int, dy: int) -> np.ndarray:
+    """Shift an image by (dx, dy) pixels, filling with zeros."""
+    shifted = np.zeros_like(img_array)
+    h, w = img_array.shape
+
+    src_y_start = max(0, -dy)
+    src_y_end = min(h, h - dy)
+    src_x_start = max(0, -dx)
+    src_x_end = min(w, w - dx)
+
+    dst_y_start = max(0, dy)
+    dst_y_end = min(h, h + dy)
+    dst_x_start = max(0, dx)
+    dst_x_end = min(w, w + dx)
+
+    # Compute the actual slice sizes
+    copy_h = min(src_y_end - src_y_start, dst_y_end - dst_y_start)
+    copy_w = min(src_x_end - src_x_start, dst_x_end - dst_x_start)
+
+    if copy_h > 0 and copy_w > 0:
+        shifted[dst_y_start:dst_y_start + copy_h,
+                dst_x_start:dst_x_start + copy_w] = \
+            img_array[src_y_start:src_y_start + copy_h,
+                      src_x_start:src_x_start + copy_w]
+
+    return shifted
+
+
+def _shift_28x28(img_28: np.ndarray, dx: int, dy: int) -> np.ndarray:
+    """Shift a 28×28 normalized image by (dx, dy) pixels."""
+    shifted = np.zeros_like(img_28)
+    h, w = 28, 28
+
+    src_y_start = max(0, -dy)
+    src_y_end = min(h, h - dy)
+    src_x_start = max(0, -dx)
+    src_x_end = min(w, w - dx)
+
+    dst_y_start = max(0, dy)
+    dst_x_start = max(0, dx)
+
+    copy_h = src_y_end - src_y_start
+    copy_w = src_x_end - src_x_start
+
+    if copy_h > 0 and copy_w > 0:
+        shifted[dst_y_start:dst_y_start + copy_h,
+                dst_x_start:dst_x_start + copy_w] = \
+            img_28[src_y_start:src_y_start + copy_h,
+                   src_x_start:src_x_start + copy_w]
+
+    return shifted
+
+
+def _rotate_image(pil_img: Image.Image, angle: float) -> Image.Image:
+    """Rotate a PIL image by a small angle, keeping the same size."""
+    return pil_img.rotate(angle, fillcolor=0, resample=Image.BILINEAR,
+                          expand=False)
+
+
+def _scale_image(pil_img: Image.Image, scale: float) -> Image.Image:
+    """Scale a PIL image by a factor, centered, keeping the same size."""
+    w, h = pil_img.size
+    new_w = int(w * scale)
+    new_h = int(h * scale)
+    scaled = pil_img.resize((new_w, new_h), Image.LANCZOS)
+
+    # Create new image of original size and paste centered
+    result = Image.new('L', (w, h), 0)
+    paste_x = (w - new_w) // 2
+    paste_y = (h - new_h) // 2
+
+    # Crop if scaled up
+    if scale > 1.0:
+        crop_x = (new_w - w) // 2
+        crop_y = (new_h - h) // 2
+        cropped = scaled.crop((crop_x, crop_y, crop_x + w, crop_y + h))
+        result.paste(cropped, (0, 0))
+    else:
+        result.paste(scaled, (paste_x, paste_y))
+
+    return result
+
+
+def _morphological_transform(pil_img: Image.Image, mode: str) -> Image.Image:
+    """
+    Apply a slight morphological transform (erosion or dilation)
+    to simulate different pen thicknesses.
+    """
+    if mode == 'erode':
+        return pil_img.filter(ImageFilter.MinFilter(size=3))
+    elif mode == 'dilate':
+        return pil_img.filter(ImageFilter.MaxFilter(size=3))
+    return pil_img
+
+
 
 
 def _find_bounding_box(img_array: np.ndarray,

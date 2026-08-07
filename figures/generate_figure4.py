@@ -142,12 +142,14 @@ arrow_to(ax, -6.5, ey, -2.75, ey)                        # right into Evaluate
 ax.text(-7.0, (boost_y - 1.5 + ey) / 2,
         'Next Generation', fontsize=11, ha='center', va='center',
         fontstyle='italic', color='#555555', fontfamily=FONT, rotation=90)
-
+import os
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # ── Save ──────────────────────────────────────────────────────
 plt.tight_layout()
-fig.savefig(r'd:\PROGRAM\RESEARCHPRO\NeuralNetworkGenetic\figure4_adaptive_mutation.png',
+fig.savefig(os.path.join(_SCRIPT_DIR, 'figure4_adaptive_mutation.png'),
             dpi=300, bbox_inches='tight', facecolor='white', pad_inches=0.5)
-fig.savefig(r'd:\PROGRAM\RESEARCHPRO\NeuralNetworkGenetic\figure4_adaptive_mutation.pdf',
+fig.savefig(os.path.join(_SCRIPT_DIR, 'figure4_adaptive_mutation.pdf'),
             bbox_inches='tight', facecolor='white', pad_inches=0.5)
 print("Done — saved figure4_adaptive_mutation.png and .pdf")
+

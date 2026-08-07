@@ -54,10 +54,14 @@ for i in range(1, len(table_data) + 1):
         cell.set_edgecolor('#AAAAAA')
         cell.set_linewidth(1.0)
 
+import os
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+
 # ── Save ───────────────────────────────────────────────────
 plt.tight_layout()
-fig.savefig(r'd:\PROGRAM\RESEARCHPRO\NeuralNetworkGenetic\table1_dataset_summary.png',
+fig.savefig(os.path.join(_SCRIPT_DIR, 'table1_dataset_summary.png'),
             dpi=300, bbox_inches='tight', facecolor='white', pad_inches=0.3)
-fig.savefig(r'd:\PROGRAM\RESEARCHPRO\NeuralNetworkGenetic\table1_dataset_summary.pdf',
+fig.savefig(os.path.join(_SCRIPT_DIR, 'table1_dataset_summary.pdf'),
             bbox_inches='tight', facecolor='white', pad_inches=0.3)
 print("Done — saved table1_dataset_summary.png and .pdf")
+

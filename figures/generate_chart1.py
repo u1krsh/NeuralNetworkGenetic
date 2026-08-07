@@ -107,10 +107,14 @@ ax.text(0.98, 0.97, summary, transform=ax.transAxes,
                   edgecolor='#AAAAAA', linewidth=1.5),
         linespacing=1.6)
 
+import os
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+
 # ── Save ───────────────────────────────────────────────────
 plt.tight_layout()
-fig.savefig(r'd:\PROGRAM\RESEARCHPRO\NeuralNetworkGenetic\chart1_class_distribution.png',
+fig.savefig(os.path.join(_SCRIPT_DIR, 'chart1_class_distribution.png'),
             dpi=300, bbox_inches='tight', facecolor='white', pad_inches=0.4)
-fig.savefig(r'd:\PROGRAM\RESEARCHPRO\NeuralNetworkGenetic\chart1_class_distribution.pdf',
+fig.savefig(os.path.join(_SCRIPT_DIR, 'chart1_class_distribution.pdf'),
             bbox_inches='tight', facecolor='white', pad_inches=0.4)
 print("Done — saved chart1_class_distribution.png and .pdf")
+

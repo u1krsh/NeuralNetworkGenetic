@@ -27,7 +27,8 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 # ══════════════════════════════════════════════════════════════
 FONT_FAMILY = 'Arial'
 CANVAS_SIZE = 200          # Simulated drawing canvas (px)
-OUTPUT_DIR = r'd:\PROGRAM\RESEARCHPRO\NeuralNetworkGenetic'
+import os
+OUTPUT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # ══════════════════════════════════════════════════════════════
 #  STEP 0 — Synthesize a hand-drawn-style digit on a canvas

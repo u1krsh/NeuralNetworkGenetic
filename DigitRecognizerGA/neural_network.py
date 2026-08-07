@@ -286,6 +286,65 @@ class NeuralNetwork:
         probs = self.forward(X)
         return np.argmax(probs, axis=1)
 
+    def predict_with_tta(self, augmented_inputs: list) -> Tuple[int, float, np.ndarray]:
+        """
+        Make a prediction using Test-Time Augmentation (TTA) ensemble.
+
+        This method dramatically improves prediction accuracy by:
+        1. Taking multiple augmented versions of the same input
+        2. Running forward pass on ALL versions simultaneously
+        3. Averaging the softmax probability distributions
+        4. Returning the ensemble-averaged prediction
+
+        The intuition: different augmentations may cause the network to
+        "see" different aspects of the digit, and by averaging we get a
+        much more robust probability estimate. Small perturbations that
+        would cause a single-pass misclassification are smoothed out.
+
+        Typically improves accuracy by 2-5% over single-pass prediction.
+
+        Parameters
+        ----------
+        augmented_inputs : list of np.ndarray
+            List of preprocessed, flattened images (each shape (784,)).
+            The first element should be the original (unaugmented) image.
+
+        Returns
+        -------
+        predicted_class : int
+            The class with highest averaged probability.
+        confidence : float
+            The averaged probability of the predicted class.
+        probabilities : np.ndarray, shape (num_classes,)
+            Averaged probability distribution over all classes.
+        """
+        if not augmented_inputs:
+            num_classes = self.architecture[-1]
+            return 0, 0.0, np.zeros(num_classes, dtype=np.float32)
+
+        # Stack all augmented inputs into a single batch
+        batch = np.array(augmented_inputs)
+        if batch.ndim == 1:
+            batch = batch.reshape(1, -1)
+
+        # Forward pass on entire batch at once (efficient!)
+        all_probabilities = self.forward(batch)  # shape: (N, num_classes)
+
+        # Average the softmax probabilities across all augmentations
+        # This is the key TTA step — averaging softmax outputs
+        avg_probabilities = np.mean(all_probabilities, axis=0)
+
+        # Renormalize to ensure it sums to 1.0 (should be close already)
+        prob_sum = np.sum(avg_probabilities)
+        if prob_sum > 0:
+            avg_probabilities = avg_probabilities / prob_sum
+
+        predicted_class = int(np.argmax(avg_probabilities))
+        confidence = float(avg_probabilities[predicted_class])
+
+        return predicted_class, confidence, avg_probabilities
+
+
     def forward_with_intermediates(self, X: np.ndarray) -> list:
         """
         Perform forward propagation and return ALL intermediate activations.

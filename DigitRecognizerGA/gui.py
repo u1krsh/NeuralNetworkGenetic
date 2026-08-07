@@ -25,7 +25,8 @@ import customtkinter as ctk
 from neural_network import NeuralNetwork
 from genetic_algorithm import GeneticAlgorithm
 from chromosome import Chromosome
-from preprocess import preprocess_canvas_image, preprocess_external_image
+from preprocess import (preprocess_canvas_image, preprocess_external_image,
+                        generate_tta_augmentations, generate_tta_augmentations_from_vector)
 from visualization import TrainingPlots, ProbabilityHistogram, create_confusion_matrix
 from utils import (save_model, load_model, model_exists,
                    format_time, estimate_remaining_time,
@@ -127,6 +128,9 @@ class DigitRecognizerApp(ctk.CTk):
         self.last_y = None
         self.canvas_size = 280
         self.brush_size = 16
+
+        # Accuracy mode (TTA)
+        self.accuracy_mode = True  # Default to accurate mode
 
         # PIL image for canvas capture
         self.pil_image = Image.new('RGB', (self.canvas_size, self.canvas_size), 'white')
@@ -335,9 +339,48 @@ class DigitRecognizerApp(ctk.CTk):
                                         text_color=TEXT_SECONDARY)
         self.brush_label.pack(side='left', padx=(5, 0))
 
+        # Accuracy Mode toggle
+        mode_frame = ctk.CTkFrame(canvas_panel, fg_color=BG_SURFACE,
+                                   corner_radius=8, border_width=1,
+                                   border_color=BORDER_COLOR)
+        mode_frame.pack(padx=15, pady=(8, 5), fill='x')
+
+        mode_inner = ctk.CTkFrame(mode_frame, fg_color='transparent')
+        mode_inner.pack(padx=10, pady=6, fill='x')
+
+        ctk.CTkLabel(
+            mode_inner, text="🎯 Accuracy Mode:",
+            font=ctk.CTkFont(size=11, weight="bold"),
+            text_color=TEXT_PRIMARY
+        ).pack(side='left')
+
+        self._accuracy_mode_var = ctk.StringVar(value="🔬 Accurate")
+        self._accuracy_toggle = ctk.CTkSegmentedButton(
+            mode_inner,
+            values=["⚡ Fast", "🔬 Accurate"],
+            variable=self._accuracy_mode_var,
+            command=self._on_accuracy_mode_change,
+            font=ctk.CTkFont(size=10, weight="bold"),
+            selected_color=ACCENT_GREEN,
+            selected_hover_color="#059669",
+            unselected_color=BG_CARD,
+            unselected_hover_color=BG_CARD_HOVER,
+            height=26,
+            corner_radius=6,
+        )
+        self._accuracy_toggle.pack(side='right')
+
+        self._accuracy_hint = ctk.CTkLabel(
+            mode_frame,
+            text="TTA ensemble (24 augmentations) — slower but much more accurate",
+            font=ctk.CTkFont(size=9),
+            text_color=TEXT_MUTED
+        )
+        self._accuracy_hint.pack(padx=10, pady=(0, 5))
+
         # Action buttons
         btn_frame = ctk.CTkFrame(canvas_panel, fg_color='transparent')
-        btn_frame.pack(padx=15, pady=(8, 5), fill='x')
+        btn_frame.pack(padx=15, pady=(5, 5), fill='x')
 
         self.predict_btn = ctk.CTkButton(
             btn_frame, text="🔍  Predict", command=self._predict,
@@ -1101,18 +1144,15 @@ class DigitRecognizerApp(ctk.CTk):
             bar_fill.place_configure(relwidth=0.0)
             prob_lbl.configure(text="0.0%")
 
-        # Clear preview
-        self.preview_label.configure(image=None, text="")
-        self.preview_label._image_ref = None
+        # Clear preview properly by generating a blank 28x28 image
+        self._update_preview()
 
     def _update_preview(self):
         """Update the 28×28 preview showing what the NN sees."""
         try:
             input_vector = preprocess_canvas_image(self.pil_image)
-            if np.max(input_vector) < 0.01:
-                return
-
-            # Convert to 28×28 image for display
+            
+            # Convert to 28×28 image for display (even if empty, it will be all black)
             img_28 = (input_vector.reshape(28, 28) * 255).astype(np.uint8)
             pil_28 = Image.fromarray(img_28, mode='L')
             # Scale up to 56×56 for visibility
@@ -1177,6 +1217,16 @@ class DigitRecognizerApp(ctk.CTk):
     # PREDICTION
     # ══════════════════════════════════════════
 
+    def _on_accuracy_mode_change(self, value):
+        """Handle accuracy mode toggle change."""
+        self.accuracy_mode = (value == "🔬 Accurate")
+        if self.accuracy_mode:
+            self._accuracy_hint.configure(
+                text="TTA ensemble (24 augmentations) — slower but much more accurate")
+        else:
+            self._accuracy_hint.configure(
+                text="Single-pass prediction — fast but less accurate")
+
     def _predict(self):
         """Process the canvas drawing and make a prediction."""
         if self.neural_network is None:
@@ -1189,7 +1239,14 @@ class DigitRecognizerApp(ctk.CTk):
             self._show_toast("Canvas is empty — Draw a digit first!", "warning")
             return
 
-        predicted_class, confidence, probabilities = self.neural_network.predict(input_vector)
+        if self.accuracy_mode:
+            # TTA Ensemble: generate augmented versions and average predictions
+            augmented = generate_tta_augmentations(self.pil_image, num_augmentations=24)
+            predicted_class, confidence, probabilities = \
+                self.neural_network.predict_with_tta(augmented)
+        else:
+            # Fast mode: single-pass prediction
+            predicted_class, confidence, probabilities = self.neural_network.predict(input_vector)
 
         # Update digit display
         try:
@@ -1262,7 +1319,15 @@ class DigitRecognizerApp(ctk.CTk):
                 self._show_toast("Image appears blank after processing", "warning")
                 return
 
-            predicted_class, confidence, probabilities = self.neural_network.predict(input_vector)
+            if self.accuracy_mode:
+                # TTA for external images too
+                augmented = generate_tta_augmentations_from_vector(
+                    input_vector, num_augmentations=16)
+                predicted_class, confidence, probabilities = \
+                    self.neural_network.predict_with_tta(augmented)
+            else:
+                predicted_class, confidence, probabilities = \
+                    self.neural_network.predict(input_vector)
 
             try:
                 from dataset import get_class_mapping
